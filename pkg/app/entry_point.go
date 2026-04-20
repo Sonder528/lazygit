@@ -41,6 +41,7 @@ type cliArgs struct {
 	Profile            bool
 	PrintDefaultConfig bool
 	PrintConfigDir     bool
+	PrintFinalConfig   bool
 }
 
 type BuildInfo struct {
@@ -141,6 +142,27 @@ func Start(buildInfo *BuildInfo, integrationTest integrationTypes.IntegrationTes
 		log.Fatal(err.Error())
 	}
 
+	if cliArgs.PrintFinalConfig {
+		repoPath, repoGitDirPath, inRepo := getGitRepoPaths()
+		if inRepo {
+			repoConfigFiles := config.GetPerRepoConfigFiles(repoPath, repoGitDirPath)
+			err = appConfig.LoadUserConfigWithRepoConfigFiles(repoConfigFiles)
+			if err != nil {
+				log.Fatal(err.Error())
+			}
+		}
+
+		var buf bytes.Buffer
+		encoder := yaml.NewEncoder(&buf)
+		encoder.SetIndent(2)
+		err := encoder.Encode(appConfig.GetUserConfig())
+		if err != nil {
+			log.Fatal(err.Error())
+		}
+		fmt.Printf("%s\n", buf.String())
+		os.Exit(0)
+	}
+
 	if integrationTest != nil {
 		integrationTest.SetupConfig(appConfig)
 		// Set this to true so that integration tests don't have to explicitly deal with the hunk
@@ -207,6 +229,9 @@ func parseCliArgsAndEnvVars() *cliArgs {
 	printConfigDir := false
 	flaggy.Bool(&printConfigDir, "cd", "print-config-dir", "Print the config directory")
 
+	printFinalConfig := false
+	flaggy.Bool(&printFinalConfig, "C", "print-config", "Print the final merged config (default + global + repo config if in a git repo)")
+
 	useConfigDir := ""
 	flaggy.String(&useConfigDir, "ucd", "use-config-dir", "override default config directory with provided directory")
 
@@ -238,6 +263,7 @@ func parseCliArgsAndEnvVars() *cliArgs {
 		Profile:            profile,
 		PrintDefaultConfig: printDefaultConfig,
 		PrintConfigDir:     printConfigDir,
+		PrintFinalConfig:   printFinalConfig,
 		UseConfigDir:       useConfigDir,
 		WorkTree:           workTree,
 		GitDir:             gitDir,
@@ -331,4 +357,19 @@ func getTempDirBase() string {
 	}
 
 	return tmpDirBase
+}
+
+func getGitRepoPaths() (repoPath string, repoGitDirPath string, inRepo bool) {
+	cmd := exec.Command("git", "rev-parse", "--show-toplevel", "--absolute-git-dir")
+	stdout, err := cmd.Output()
+	if err != nil {
+		return "", "", false
+	}
+
+	lines := strings.Split(strings.TrimSpace(string(stdout)), "\n")
+	if len(lines) < 2 {
+		return "", "", false
+	}
+
+	return lines[0], lines[1], true
 }

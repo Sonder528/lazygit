@@ -1,6 +1,8 @@
 package config
 
 import (
+	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -1181,6 +1183,52 @@ func TestPagerMigration(t *testing.T) {
 				assert.Equal(t, s.expected, string(actual))
 			}
 			assert.Equal(t, s.expectedChanges, changes.ToSliceFromOldest())
+		})
+	}
+}
+
+func TestGetPerRepoConfigFiles(t *testing.T) {
+	scenarios := []struct {
+		name           string
+		repoPath       string
+		repoGitDirPath string
+		expectedPaths  []string
+	}{
+		{
+			name:           "simple repo path",
+			repoPath:       "/home/user/project",
+			repoGitDirPath: "/home/user/project/.git",
+			expectedPaths: []string{
+				"/home/.lazygit.yml",
+				"/home/user/.lazygit.yml",
+				"/home/user/project/.git/lazygit.yml",
+			},
+		},
+		{
+			name:           "nested repo path",
+			repoPath:       "/home/user/workspace/project/submodule",
+			repoGitDirPath: "/home/user/workspace/project/.git/modules/submodule",
+			expectedPaths: []string{
+				"/home/.lazygit.yml",
+				"/home/user/.lazygit.yml",
+				"/home/user/workspace/.lazygit.yml",
+				"/home/user/workspace/project/.lazygit.yml",
+				"/home/user/workspace/project/submodule/.lazygit.yml",
+				"/home/user/workspace/project/.git/modules/submodule/lazygit.yml",
+			},
+		},
+	}
+
+	for _, s := range scenarios {
+		t.Run(s.name, func(t *testing.T) {
+			configFiles := GetPerRepoConfigFiles(s.repoPath, s.repoGitDirPath)
+
+			assert.Equal(t, len(s.expectedPaths), len(configFiles))
+
+			for i, expectedPath := range s.expectedPaths {
+				assert.Equal(t, expectedPath, configFiles[i].Path)
+				assert.Equal(t, ConfigFilePolicySkipIfMissing, configFiles[i].Policy)
+			}
 		})
 	}
 }
