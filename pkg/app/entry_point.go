@@ -154,7 +154,6 @@ func Start(buildInfo *BuildInfo, integrationTest integrationTypes.IntegrationTes
 
 		var buf bytes.Buffer
 		encoder := yaml.NewEncoder(&buf)
-		encoder.SetIndent(2)
 		err := encoder.Encode(appConfig.GetUserConfig())
 		if err != nil {
 			log.Fatal(err.Error())

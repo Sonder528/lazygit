@@ -1232,3 +1232,71 @@ func TestGetPerRepoConfigFiles(t *testing.T) {
 		})
 	}
 }
+
+func TestConfigMergeOrder(t *testing.T) {
+	tempDir := t.TempDir()
+
+	globalConfigDir := filepath.Join(tempDir, "global")
+	err := os.MkdirAll(globalConfigDir, 0o755)
+	assert.NoError(t, err)
+
+	globalConfigFile := filepath.Join(globalConfigDir, "config.yml")
+	err = os.WriteFile(globalConfigFile, []byte(`
+gui:
+  showFileTree: false
+  sidePanelWidth: 0.4
+  theme:
+    activeBorderColor:
+      - yellow
+`), 0o644)
+	assert.NoError(t, err)
+
+	repoDir := filepath.Join(tempDir, "repo")
+	err = os.MkdirAll(filepath.Join(repoDir, ".git"), 0o755)
+	assert.NoError(t, err)
+
+	parentDirConfig := filepath.Join(tempDir, ".lazygit.yml")
+	err = os.WriteFile(parentDirConfig, []byte(`
+gui:
+  showIcons: true
+  nerdFontsVersion: "3"
+`), 0o644)
+	assert.NoError(t, err)
+
+	repoGitDirConfig := filepath.Join(repoDir, ".git", "lazygit.yml")
+	err = os.WriteFile(repoGitDirConfig, []byte(`
+gui:
+  sidePanelWidth: 0.6
+  showCommandLog: false
+`), 0o644)
+	assert.NoError(t, err)
+
+	oldConfigDir := os.Getenv("CONFIG_DIR")
+	defer os.Setenv("CONFIG_DIR", oldConfigDir)
+	os.Setenv("CONFIG_DIR", globalConfigDir)
+
+	appConfig, err := NewAppConfig("lazygit", "test", "commit", "date", "test", false, t.TempDir())
+	assert.NoError(t, err)
+
+	globalMergedConfig := appConfig.GetUserConfig()
+	assert.Equal(t, false, globalMergedConfig.Gui.ShowFileTree)
+	assert.Equal(t, 0.4, globalMergedConfig.Gui.SidePanelWidth)
+	assert.Equal(t, []string{"yellow"}, globalMergedConfig.Gui.Theme.ActiveBorderColor)
+
+	repoConfigFiles := []*ConfigFile{
+		{Path: parentDirConfig, Policy: ConfigFilePolicySkipIfMissing},
+		{Path: repoGitDirConfig, Policy: ConfigFilePolicySkipIfMissing},
+	}
+
+	err = appConfig.LoadUserConfigWithRepoConfigFiles(repoConfigFiles)
+	assert.NoError(t, err)
+
+	finalConfig := appConfig.GetUserConfig()
+
+	assert.Equal(t, false, finalConfig.Gui.ShowFileTree, "global config should be preserved")
+	assert.Equal(t, 0.6, finalConfig.Gui.SidePanelWidth, "repo config should override global config")
+	assert.Equal(t, false, finalConfig.Gui.ShowCommandLog, "repo config should add new values")
+	assert.Equal(t, true, finalConfig.Gui.ShowIcons, "parent dir config should be applied")
+	assert.Equal(t, "3", finalConfig.Gui.NerdFontsVersion, "parent dir config should be applied")
+	assert.Equal(t, []string{"yellow"}, finalConfig.Gui.Theme.ActiveBorderColor, "global config theme should be preserved")
+}
