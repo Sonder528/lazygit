@@ -365,10 +365,10 @@ func getGitRepoPaths() (repoPath string, repoGitDirPath string, inRepo bool) {
 		return "", "", false
 	}
 
-	lines := strings.Split(strings.TrimSpace(string(stdout)), "\n")
+	lines := strings.Split(strings.ReplaceAll(string(stdout), "\r\n", "\n"), "\n")
 	if len(lines) < 2 {
 		return "", "", false
 	}
 
-	return lines[0], lines[1], true
+	return strings.TrimSpace(lines[0]), strings.TrimSpace(lines[1]), true
 }
