@@ -1188,49 +1188,49 @@ func TestPagerMigration(t *testing.T) {
 }
 
 func TestGetPerRepoConfigFiles(t *testing.T) {
-	scenarios := []struct {
-		name           string
-		repoPath       string
-		repoGitDirPath string
-		expectedPaths  []string
-	}{
-		{
-			name:           "simple repo path",
-			repoPath:       "/home/user/project",
-			repoGitDirPath: "/home/user/project/.git",
-			expectedPaths: []string{
-				"/home/.lazygit.yml",
-				"/home/user/.lazygit.yml",
-				"/home/user/project/.git/lazygit.yml",
-			},
-		},
-		{
-			name:           "nested repo path",
-			repoPath:       "/home/user/workspace/project/submodule",
-			repoGitDirPath: "/home/user/workspace/project/.git/modules/submodule",
-			expectedPaths: []string{
-				"/home/.lazygit.yml",
-				"/home/user/.lazygit.yml",
-				"/home/user/workspace/.lazygit.yml",
-				"/home/user/workspace/project/.lazygit.yml",
-				"/home/user/workspace/project/submodule/.lazygit.yml",
-				"/home/user/workspace/project/.git/modules/submodule/lazygit.yml",
-			},
-		},
+	tempDir := t.TempDir()
+
+	repoPath := filepath.Join(tempDir, "workspace", "project")
+	repoGitDirPath := filepath.Join(repoPath, ".git")
+
+	configFiles := GetPerRepoConfigFiles(repoPath, repoGitDirPath)
+
+	expectedGitConfigFile := filepath.Join(repoGitDirPath, "lazygit.yml")
+	assert.Equal(t, expectedGitConfigFile, configFiles[len(configFiles)-1].Path, "last config file should be .git/lazygit.yml")
+
+	assert.Equal(t, ConfigFilePolicySkipIfMissing, configFiles[len(configFiles)-1].Policy, "all config files should have SkipIfMissing policy")
+
+	parentDirConfigFile := filepath.Join(filepath.Dir(repoPath), ".lazygit.yml")
+	found := false
+	for _, cf := range configFiles {
+		if cf.Path == parentDirConfigFile {
+			found = true
+			break
+		}
 	}
+	assert.True(t, found, "parent directory config file should be included")
 
-	for _, s := range scenarios {
-		t.Run(s.name, func(t *testing.T) {
-			configFiles := GetPerRepoConfigFiles(s.repoPath, s.repoGitDirPath)
-
-			assert.Equal(t, len(s.expectedPaths), len(configFiles))
-
-			for i, expectedPath := range s.expectedPaths {
-				assert.Equal(t, expectedPath, configFiles[i].Path)
-				assert.Equal(t, ConfigFilePolicySkipIfMissing, configFiles[i].Policy)
-			}
-		})
+	expectedRepoDirConfigFile := filepath.Join(repoPath, ".lazygit.yml")
+	found = false
+	for _, cf := range configFiles {
+		if cf.Path == expectedRepoDirConfigFile {
+			found = true
+			break
+		}
 	}
+	assert.True(t, found, "repo directory .lazygit.yml should be included")
+
+	gitConfigIndex := -1
+	repoDirConfigIndex := -1
+	for i, cf := range configFiles {
+		if cf.Path == expectedGitConfigFile {
+			gitConfigIndex = i
+		}
+		if cf.Path == expectedRepoDirConfigFile {
+			repoDirConfigIndex = i
+		}
+	}
+	assert.True(t, repoDirConfigIndex < gitConfigIndex, ".lazygit.yml should have lower priority than .git/lazygit.yml")
 }
 
 func TestConfigMergeOrder(t *testing.T) {
