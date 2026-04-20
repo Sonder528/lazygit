@@ -45,6 +45,7 @@ type AppConfigurer interface {
 	GetUserConfigPaths() []string
 	GetUserConfigDir() string
 	ReloadUserConfigForRepo(repoConfigFiles []*ConfigFile) error
+	LoadUserConfigWithRepoConfigFiles(repoConfigFiles []*ConfigFile) error
 	ReloadChangedUserConfigFiles() (error, bool)
 	GetTempDir() string
 
@@ -733,4 +734,39 @@ func LogPath() (string, error) {
 	}
 
 	return stateFilePath("development.log")
+}
+
+func GetPerRepoConfigFiles(repoPath string, repoGitDirPath string) []*ConfigFile {
+	repoConfigFiles := []*ConfigFile{
+		{
+			Path:   filepath.Join(repoGitDirPath, "lazygit.yml"),
+			Policy: ConfigFilePolicySkipIfMissing,
+		},
+	}
+
+	prevDir := repoPath
+	dir := filepath.Dir(prevDir)
+	for dir != prevDir {
+		repoConfigFiles = append([]*ConfigFile{
+			{
+				Path:   filepath.Join(dir, ".lazygit.yml"),
+				Policy: ConfigFilePolicySkipIfMissing,
+			},
+		}, repoConfigFiles...)
+		prevDir = dir
+		dir = filepath.Dir(dir)
+	}
+	return repoConfigFiles
+}
+
+func (c *AppConfig) LoadUserConfigWithRepoConfigFiles(repoConfigFiles []*ConfigFile) error {
+	configFiles := append(c.globalUserConfigFiles, repoConfigFiles...)
+	userConfig, err := loadUserConfigWithDefaults(configFiles, true)
+	if err != nil {
+		return err
+	}
+
+	c.userConfig = userConfig
+	c.userConfigFiles = configFiles
+	return nil
 }
